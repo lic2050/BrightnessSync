@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BrightnessSync - 显示器系统亮度同步</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="28" height="28">
+              <circle cx="16" cy="16" r="6" fill="#f5b220" />
+              <g stroke="#f5b220" stroke-width="2.4" stroke-linecap="round">
+                <line x1="16" y1="3" x2="16" y2="6.5" />
+                <line x1="16" y1="25.5" x2="16" y2="29" />
+                <line x1="3" y1="16" x2="6.5" y2="16" />
+                <line x1="25.5" y1="16" x2="29" y2="16" />
+                <line x1="6.8" y1="6.8" x2="9.3" y2="9.3" />
+                <line x1="22.7" y1="22.7" x2="25.2" y2="25.2" />
+                <line x1="25.2" y1="6.8" x2="22.7" y2="9.3" />
+                <line x1="9.3" y1="22.7" x2="6.8" y2="25.2" />
+              </g>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>BrightnessSync</h1>
+            <p>外接显示器系统亮度同步与比例映射</p>
+          </div>
+        </div>
+        <span id="header-badge" class="status-badge">检测显示器中...</span>
+      </header>
+
+      <!-- 开机启动引导与系统确认提示 -->
+      <section id="autostart-guide-banner" class="guide-banner hidden">
+        <span class="guide-text">开启开机自动启动，登录系统后即可在后台自动同步外接显示器亮度。</span>
+        <div class="guide-actions">
+          <button id="btn-enable-autostart-guide" class="btn btn-mini btn-accent" type="button">立即开启</button>
+          <button id="btn-dismiss-autostart-guide" class="btn btn-mini" type="button">暂不提示</button>
+        </div>
+      </section>
+
+      <section id="autostart-hint-banner" class="guide-banner success hidden">
+        <span id="autostart-hint-text" class="guide-text"></span>
+        <div class="guide-actions">
+          <button id="btn-open-login-items" class="btn btn-mini" type="button">打开系统设置</button>
+          <button id="btn-dismiss-autostart-hint" class="btn btn-mini" type="button">知道了</button>
+        </div>
+      </section>
+
+      <!-- 卡片 1：系统 / 内置屏主亮度 -->
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title-group">
+            <h2 id="master-title">系统主亮度</h2>
+            <span id="master-tag" class="pill-tag hidden">基准源 · 直通同步</span>
+          </div>
+          <div class="master-controls">
+            <span id="master-value" class="master-value">80%</span>
+          </div>
+        </div>
+        <div class="slider-wrap">
+          <input
+            id="master-slider"
+            class="modern-slider"
+            type="range"
+            min="0"
+            max="100"
+            value="80"
+          />
+        </div>
+      </section>
+
+      <!-- 卡片 2：显示器比例映射 -->
+      <section class="card">
+        <div class="card-head">
+          <h2>显示器比例映射</h2>
+          <span class="formula-hint">输出 = 最低 + (主亮度/100) × (最高 - 最低)</span>
+        </div>
+        <div id="monitors-list" class="monitors-list"></div>
+        <div class="card-actions">
+          <button id="btn-calibrate" class="btn btn-secondary" type="button">
+            以当前亮度比例校准上限
+          </button>
+          <button id="btn-refresh" class="btn btn-secondary" type="button">
+            刷新显示器
+          </button>
+          <span id="calibrate-msg" class="inline-feedback"></span>
+        </div>
+      </section>
+
+      <!-- 卡片 3：触发方式与偏好设置 -->
+      <section class="card">
+        <div class="card-head">
+          <h2>触发方式与偏好设置</h2>
+        </div>
+
+        <!-- macOS 专属触发设置 -->
+        <div id="macos-triggers" class="trigger-group hidden">
+          <label class="check-row">
+            <input id="chk-follow-builtin" type="checkbox" />
+            <span>跟随内置屏亮度变化自动同步外接显示器（支持亮度键、控制中心与自动亮度）</span>
+          </label>
+          <label class="check-row">
+            <input id="chk-resync-wake" type="checkbox" />
+            <span>休眠唤醒或重连后自动刷新并重新同步外接显示器亮度</span>
+          </label>
+        </div>
+
+        <!-- Windows 专属 HID & 电源亮度 -->
+        <div id="windows-triggers" class="trigger-group hidden">
+          <label class="check-row">
+            <input id="chk-consumer-keys" type="checkbox" />
+            <span id="lbl-consumer-keys">监听键盘硬件亮度键 (HID Consumer 0x006F / 0x0070)</span>
+          </label>
+          <div class="hid-bar">
+            <span id="lbl-last-hid" class="hid-text">HID 探测: 按下键盘亮度键可实时捕获设备码</span>
+            <div class="hid-actions">
+              <button id="btn-bind-hid-up" class="btn btn-mini" type="button" disabled>设为亮度+</button>
+              <button id="btn-bind-hid-down" class="btn btn-mini" type="button" disabled>设为亮度-</button>
+            </div>
+          </div>
+          <div class="pref-grid">
+            <label class="check-row">
+              <input id="chk-listen-power" type="checkbox" />
+              <span>监听 Windows 电源亮度变化</span>
+            </label>
+            <label class="check-row">
+              <input id="chk-write-power" type="checkbox" />
+              <span>同步写回 Windows 电源亮度</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 双端通用：全局快捷键 -->
+        <div class="hotkey-row">
+          <label class="check-row compact">
+            <input id="chk-custom-hotkeys" type="checkbox" />
+            <span>启用全局快捷键</span>
+          </label>
+          <div class="hotkey-inputs">
+            <span class="hk-label">亮度+</span>
+            <input id="txt-hotkey-up" class="hotkey-input" type="text" readonly />
+            <span class="hk-label">亮度-</span>
+            <input id="txt-hotkey-down" class="hotkey-input" type="text" readonly />
+          </div>
+        </div>
+        <div id="lbl-hotkey-status" class="hotkey-status">全局快捷键默认关闭</div>
+
+        <!-- 双端通用：OSD、后台图标与开机自启 -->
+        <div class="pref-grid">
+          <label class="check-row">
+            <input id="chk-show-osd" type="checkbox" />
+            <span>调节时显示顶部浮窗 (OSD)</span>
+          </label>
+          <label class="check-row">
+            <input id="chk-show-tray-icon" type="checkbox" />
+            <span id="lbl-show-tray-icon">显示后台图标</span>
+          </label>
+        </div>
+
+        <div class="autostart-row">
+          <label class="check-row">
+            <input id="chk-autostart" type="checkbox" />
+            <span id="lbl-autostart">开机自动启动（后台静默运行）</span>
+          </label>
+          <button id="btn-inline-login-settings" class="inline-link-btn hidden" type="button">
+            打开系统设置
+          </button>
+        </div>
+        <div id="tray-hidden-hint" class="hint-note hidden">
+          后台图标已隐藏，关闭窗口后应用继续在后台运行，再次打开应用可唤出设置面板。
+        </div>
+      </section>
+
+      <footer class="app-footer">
+        <button id="btn-open-config" class="link-btn" type="button">打开配置目录</button>
+        <button id="btn-hide-tray" class="btn btn-primary" type="button">隐藏到后台</button>
+      </footer>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
